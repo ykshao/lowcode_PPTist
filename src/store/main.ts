@@ -4,6 +4,7 @@ import { ToolbarStates } from '@/types/toolbar'
 import type { CreatingElement, ShapeFormatPainter, TextFormatPainter } from '@/types/edit'
 import type { DialogForExportTypes } from '@/types/export'
 import { type TextAttrs, defaultRichTextAttrs } from '@/utils/prosemirror/utils'
+import { type TableTextAttrs, defaultTableTextAttrs } from '@/utils/prosemirror/table'
 
 import { useSlidesStore } from './slides'
 
@@ -20,12 +21,14 @@ export interface MainState {
   disableHotkeys: boolean
   gridLineSize: number
   showRuler: boolean
+  showBubbleMenu: boolean
   creatingElement: CreatingElement | null
   creatingCustomShape: boolean
   toolbarState: ToolbarStates
   clipingImageElementId: string
   isScaling: boolean
   richTextAttrs: TextAttrs
+  tableTextAttrs: TableTextAttrs
   selectedTableCells: string[]
   selectedSlidesIndex: number[]
   dialogForExport: DialogForExportTypes
@@ -58,11 +61,13 @@ export const useMainStore = defineStore('main', {
     disableHotkeys: false, // 禁用快捷键
     gridLineSize: 0, // 网格线尺寸（0表示不显示网格线）
     showRuler: false, // 显示标尺
+    showBubbleMenu: false, // 显示浮动菜单
     creatingElement: null, // 正在插入的元素信息，需要通过绘制插入的元素（文字、形状、线条）
     creatingCustomShape: false, // 正在绘制任意多边形
     toolbarState: ToolbarStates.SLIDE_DESIGN, // 右侧工具栏状态
     clipingImageElementId: '', // 当前正在裁剪的图片ID  
     richTextAttrs: defaultRichTextAttrs, // 富文本状态
+    tableTextAttrs: defaultTableTextAttrs, // 表格文字状态
     selectedTableCells: [], // 选中的表格单元格
     isScaling: false, // 正在进行元素缩放
     selectedSlidesIndex: [], // 当前被选中的页面索引集合
@@ -146,6 +151,10 @@ export const useMainStore = defineStore('main', {
     setRulerState(show: boolean) {
       this.showRuler = show
     },
+
+    setBubbleMenuState(show: boolean) {
+      this.showBubbleMenu = show
+    },
   
     setCreatingElement(element: CreatingElement | null) {
       this.creatingElement = element
@@ -165,6 +174,10 @@ export const useMainStore = defineStore('main', {
   
     setRichtextAttrs(attrs: TextAttrs) {
       this.richTextAttrs = attrs
+    },
+
+    setTableTextAttrs(attrs: TableTextAttrs) {
+      this.tableTextAttrs = attrs
     },
   
     setSelectedTableCells(cells: string[]) {

@@ -20,6 +20,25 @@ export const enum ShapePathFormulasKeys {
   INDICATOR = 'indicator',
   DONUT = 'donut',
   DIAGSTRIPE = 'diagStripe',
+  ARROW_UP = 'arrowUp',
+  ARROW_DOWN = 'arrowDown',
+  ARROW_LEFT = 'arrowLeft',
+  ARROW_RIGHT = 'arrowRight',
+  ARROW_UP_DOWN = 'arrowUpDown',
+  ARROW_LEFT_RIGHT = 'arrowLeftRight',
+  CHEVRON_RIGHT = 'chevronRight',
+  CHEVRON_LEFT = 'chevronLeft',
+  PENTAGON_RIGHT = 'pentagonRight',
+  PENTAGON_LEFT = 'pentagonLeft',
+  DART_RIGHT = 'dartRight',
+  DART_LEFT = 'dartLeft',
+  STAR_4 = 'star4',
+  STAR_5 = 'star5',
+  STAR_6 = 'star6',
+  STAR_8 = 'star8',
+  HEXAGON = 'hexagon',
+  HEXAGON_VERTICAL = 'hexagonVertical',
+  OCTAGON = 'octagon',
 }
 
 export const enum ElementTypes {
@@ -103,6 +122,10 @@ export interface PPTElementLink {
   target: string
 }
 
+export type TextAlign = 'left' | 'center' | 'right' | 'justify'
+
+export type TextAlignVertical = 'top' | 'middle' | 'bottom' 
+
 
 /**
  * 元素通用属性
@@ -142,6 +165,7 @@ interface PPTBaseElement {
 
 
 export type TextType = 'title' | 'subtitle' | 'content' | 'item' | 'itemTitle' | 'notes' | 'header' | 'footer' | 'partNumber' | 'itemNumber'
+export type TextInset = [number, number, number, number]
 
 /**
  * 文本元素
@@ -166,11 +190,17 @@ export type TextType = 'title' | 'subtitle' | 'content' | 'item' | 'itemTitle' |
  * 
  * shadow?: 阴影
  * 
- * paragraphSpace?: 段间距，默认 5px
+ * paragraphSpace?: 段间距，默认5px
  * 
  * vertical?: 竖向文本
  * 
  * textType?: 文本类型
+ * 
+ * inset?: 内边距（上、右、下、左），默认[10, 10, 10, 10]
+ *
+ * fixedHeight?: 固定文本框自适应轴尺寸，横排文本固定高度，竖排文本固定宽度
+ *
+ * vAlign?: 文本框内垂直对齐方向，仅fixedHeight为真时有效，默认top
  */
 export interface PPTTextElement extends PPTBaseElement {
   type: 'text'
@@ -186,6 +216,9 @@ export interface PPTTextElement extends PPTBaseElement {
   paragraphSpace?: number
   vertical?: boolean
   textType?: TextType
+  inset?: TextInset
+  fixedHeight?: boolean
+  vAlign?: TextAlignVertical
 }
 
 
@@ -291,8 +324,6 @@ export interface PPTImageElement extends PPTBaseElement {
   imageType?: ImageType
 }
 
-export type ShapeTextAlign = 'top' | 'middle' | 'bottom' 
-
 /**
  * 形状内文本
  * 
@@ -308,18 +339,21 @@ export type ShapeTextAlign = 'top' | 'middle' | 'bottom'
  * 
  * wordSpace?: 字间距，默认0
  * 
- * paragraphSpace?: 段间距，默认 5px
+ * paragraphSpace?: 段间距，默认5px
  * 
  * type: 文本类型
+ * 
+ * inset?: 文本内边距（上、右、下、左），默认[10, 10, 10, 10]
  */
 export interface ShapeText {
   content: string
   defaultFontName: string
   defaultColor: string
-  align: ShapeTextAlign
+  align: TextAlignVertical
   lineHeight?: number
   wordSpace?: number
   paragraphSpace?: number
+  inset?: TextInset
   type?: TextType
 }
 
@@ -381,6 +415,14 @@ export interface PPTShapeElement extends PPTBaseElement {
 
 
 export type LinePoint = '' | 'arrow' | 'dot' 
+export type Broken2LineDirection = 'horizontal' | 'vertical'
+
+export type LineConnectionAnchor = 'top' | 'right' | 'bottom' | 'left'
+
+export interface LineBinding {
+  elementId: string
+  anchor: LineConnectionAnchor
+}
 
 /**
  * 线条元素
@@ -403,6 +445,8 @@ export type LinePoint = '' | 'arrow' | 'dot'
  * 
  * broken2?: 双折线控制点位置（[x, y]）
  * 
+ * broken2Direction?: 双折线方向
+ * 
  * curve?: 二次曲线控制点位置（[x, y]）
  * 
  * cubic?: 三次曲线控制点位置（[[x1, y1], [x2, y2]]）
@@ -411,18 +455,21 @@ export interface PPTLineElement extends Omit<PPTBaseElement, 'height' | 'rotate'
   type: 'line'
   start: [number, number]
   end: [number, number]
+  startBinding?: LineBinding
+  endBinding?: LineBinding
   style: LineStyleType
   color: string
   points: [LinePoint, LinePoint]
   shadow?: PPTElementShadow
   broken?: [number, number]
   broken2?: [number, number]
+  broken2Direction?: Broken2LineDirection
   curve?: [number, number]
   cubic?: [[number, number], [number, number]]
 }
 
 
-export type ChartType = 'bar' | 'column' | 'line' | 'pie' | 'ring' | 'area' | 'radar' | 'scatter'
+export type ChartType = 'bar' | 'column' | 'line' | 'pie' | 'ring' | 'area' | 'radar' | 'scatter' | 'funnel'
 
 export interface ChartOptions {
   lineSmooth?: boolean
@@ -442,7 +489,7 @@ export interface ChartData {
  * 
  * fill?: 填充色
  * 
- * chartType: 图表基础类型（bar/line/pie），所有图表类型都是由这三种基本类型衍生而来
+ * chartType: 图表类型
  * 
  * data: 图表数据
  * 
@@ -469,7 +516,6 @@ export interface PPTChartElement extends PPTBaseElement {
 }
 
 
-export type TextAlign = 'left' | 'center' | 'right' | 'justify'
 /**
  * 表格单元格样式
  * 
@@ -501,6 +547,7 @@ export interface TableCellStyle {
   fontsize?: string
   fontname?: string
   align?: TextAlign
+  vAlign?: TextAlignVertical
 }
 
 
@@ -513,7 +560,7 @@ export interface TableCellStyle {
  * 
  * rowspan: 合并行数
  * 
- * text: 文字内容
+ * text: 单元格富文本HTML
  * 
  * style?: 单元格样式
  */
@@ -558,6 +605,8 @@ export interface TableTheme {
  * colWidths: 列宽数组，如[0.3, 0.5, 0.2]表示三列宽度分别占总宽度的30%, 50%, 20%
  * 
  * cellMinHeight: 单元格最小高度
+ *
+ * rowHeights?: 各行最小高度
  * 
  * data: 表格数据
  */
@@ -567,6 +616,7 @@ export interface PPTTableElement extends PPTBaseElement {
   theme?: TableTheme
   colWidths: number[]
   cellMinHeight: number
+  rowHeights?: number[]
   data: TableCell[][]
 }
 
@@ -703,6 +753,7 @@ export interface SlideBackground {
 
 
 export type TurningMode = 'no' | 'fade' | 'slideX' | 'slideY' | 'random' | 'slideX3D' | 'slideY3D' | 'rotate' | 'scaleY' | 'scaleX' | 'scale' | 'scaleReverse'
+  | 'wipeX' | 'wipeY' | 'circle' | 'diamond' | 'slideDiagonal' | 'slideDiagonalReverse' | 'revealX' | 'revealY' | 'flipY' | 'flipX'
 
 export interface NoteReply {
   id: string

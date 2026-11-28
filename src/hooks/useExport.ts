@@ -5,6 +5,7 @@ import pptxgen from 'pptxgenjs'
 import tinycolor from 'tinycolor2'
 import { toPng, toJpeg } from 'html-to-image'
 import { useSlidesStore } from '@/store'
+import { CLIPPATHS, ClipPathTypes } from '@/configs/imageClip'
 import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from '@/types/slides'
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
 import { type AST, toAST } from '@/utils/htmlParser'
@@ -12,6 +13,7 @@ import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
 import { encrypt } from '@/utils/crypto'
 import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
+import { parseTableText, serializeTableText } from '@/utils/prosemirror/table'
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
 import BaseShapeElement from '@/views/components/element/ShapeElement/BaseShapeElement.vue'
@@ -36,6 +38,20 @@ export default () => {
   })
 
   const exporting = ref(false)
+
+  const setPPTXLayout = (pptx: pptxgen) => {
+    if (viewportRatio.value === 0.625) pptx.layout = 'LAYOUT_16x10'
+    else if (viewportRatio.value === 0.75) pptx.layout = 'LAYOUT_4x3'
+    else {
+      const layoutName = 'PPTIST_CUSTOM_LAYOUT'
+      pptx.defineLayout({
+        name: layoutName,
+        width: viewportSize.value / ratioPx2Inch.value,
+        height: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
+      })
+      pptx.layout = layoutName
+    }
+  }
 
   // 导出图片
   const exportImage = (domRef: HTMLElement, format: string, quality: number, ignoreWebfont = true) => {
@@ -69,6 +85,7 @@ export default () => {
     
     setTimeout(() => {
       const pptx = new pptxgen()
+      setPPTXLayout(pptx)
 
       const config: ExportImageConfig = {
         quality: 1,
@@ -171,12 +188,34 @@ export default () => {
         const styleObj = { ...baseStyleObj }
         const styleAttr = 'attributes' in item ? item.attributes.find(attr => attr.key === 'style') : null
         if (styleAttr && styleAttr.value) {
+          let hasGradient = false
           const styleArr = styleAttr.value.split(';')
           for (const styleItem of styleArr) {
             const match = styleItem.match(/([^:]+):\s*(.+)/)
             if (match) {
               const [key, value] = [match[1].trim(), match[2].trim()]
-              if (key && value) styleObj[key] = value
+              if (key && value) {
+                if (key === 'background' && value.includes('linear-gradient')) {
+                  hasGradient = true
+                  const colorMatches = value.match(/#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|rgba?\([^)]+\)/g)
+                  if (colorMatches && colorMatches.length > 0) {
+                    const colors = colorMatches.map(c => tinycolor(c))
+                    const avgColor = colors.reduce((acc, c) => {
+                      const rgb = c.toRgb()
+                      return {
+                        r: acc.r + rgb.r / colors.length,
+                        g: acc.g + rgb.g / colors.length,
+                        b: acc.b + rgb.b / colors.length,
+                      }
+                    }, { r: 0, g: 0, b: 0 })
+                    styleObj['color'] = tinycolor(avgColor).toHexString()
+                  }
+                }
+                else if (hasGradient && (key === 'background-clip' || key === '-webkit-background-clip' || (key === 'color' && value === 'transparent'))) {
+                  continue
+                }
+                else styleObj[key] = value
+              }
             }
           }
         }
@@ -447,18 +486,7 @@ export default () => {
   const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean) => {
     exporting.value = true
     const pptx = new pptxgen()
-
-    if (viewportRatio.value === 0.625) pptx.layout = 'LAYOUT_16x10'
-    else if (viewportRatio.value === 0.75) pptx.layout = 'LAYOUT_4x3'
-    else if (viewportRatio.value === 0.70710678) {
-      pptx.defineLayout({ name: 'A3', width: 10, height: 7.0710678 })
-      pptx.layout = 'A3'
-    }
-    else if (viewportRatio.value === 1.41421356) {
-      pptx.defineLayout({ name: 'A3_V', width: 10, height: 14.1421356 })
-      pptx.layout = 'A3_V'
-    }
-    else pptx.layout = 'LAYOUT_16x9'
+    setPPTXLayout(pptx)
 
     if (masterOverwrite) {
       const { color: bgColor, alpha: bgAlpha } = formatColor(theme.value.backgroundColor)
@@ -519,6 +547,7 @@ export default () => {
       for (const el of slide.elements) {
         if (el.type === 'text') {
           const textProps = formatHTML(el.content)
+          const inset = el.inset || [10, 10, 10, 10]
 
           const options: pptxgen.TextPropsOptions = {
             x: el.left / ratioPx2Inch.value,
@@ -528,11 +557,10 @@ export default () => {
             fontSize: defaultFontSize / ratioPx2Pt.value,
             fontFace: '微软雅黑',
             color: '#000000',
-            valign: 'top',
-            margin: 10 / ratioPx2Pt.value,
+            valign: el.vAlign || 'top',
+            margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
             paraSpaceBefore: 5 / ratioPx2Pt.value,
             lineSpacingMultiple: 1.5 / 1.25,
-            autoFit: true,
           }
           if (el.rotate) options.rotate = el.rotate
           if (el.wordSpace) options.charSpacing = el.wordSpace / ratioPx2Pt.value
@@ -549,6 +577,7 @@ export default () => {
           if (el.opacity !== undefined) options.transparency = (1 - el.opacity) * 100
           if (el.paragraphSpace !== undefined) options.paraSpaceBefore = el.paragraphSpace / ratioPx2Pt.value
           if (el.vertical) options.vert = 'eaVert'
+          if (!el.fixedHeight) options.fit = 'resize'
 
           pptxSlide.addText(textProps, options)
         }
@@ -594,6 +623,47 @@ export default () => {
           }
 
           pptxSlide.addImage(options)
+
+          if (el.outline && (el.outline.width || 0) > 0) {
+            // 描边使用裁切后的元素外框，不能复用裁切时放大的图片尺寸。
+            const outlineOptions: pptxgen.ShapeProps = {
+              x: el.left / ratioPx2Inch.value,
+              y: el.top / ratioPx2Inch.value,
+              w: el.width / ratioPx2Inch.value,
+              h: el.height / ratioPx2Inch.value,
+              fill: { color: 'FFFFFF', transparency: 100 },
+              line: getOutlineOption(el.outline),
+              rotate: el.rotate,
+              flipH: el.flipH,
+              flipV: el.flipV,
+            }
+            const clipShape = CLIPPATHS[el.clip?.shape || ClipPathTypes.RECT] || CLIPPATHS.rect
+            let outlineType = pptx.ShapeType.rect
+
+            if (clipShape.type === ClipPathTypes.ELLIPSE) outlineType = pptx.ShapeType.ellipse
+            else if (clipShape.type === ClipPathTypes.POLYGON && clipShape.createPath) {
+              outlineType = 'custGeom' as pptxgen.ShapeType
+              outlineOptions.points = formatPoints(toPoints(clipShape.createPath(el.width, el.height)))
+            }
+            else if (clipShape.type === ClipPathTypes.RECT) {
+              const radius = Math.max(0, el.radius || parseFloat(clipShape.radius || '0'))
+              if (radius) {
+                // SVG 的 rx/ry 分别受宽高的一半约束，保留非正方形图片的圆角边界。
+                const rx = Math.min(radius, el.width / 2)
+                const ry = Math.min(radius, el.height / 2)
+                const { width: w, height: h } = el
+                const path = `M ${rx} 0 L ${w - rx} 0 A ${rx} ${ry} 0 0 1 ${w} ${ry}
+                  L ${w} ${h - ry} A ${rx} ${ry} 0 0 1 ${w - rx} ${h}
+                  L ${rx} ${h} A ${rx} ${ry} 0 0 1 0 ${h - ry}
+                  L 0 ${ry} A ${rx} ${ry} 0 0 1 ${rx} 0 Z`
+                outlineType = 'custGeom' as pptxgen.ShapeType
+                outlineOptions.points = formatPoints(toPoints(path))
+              }
+            }
+
+            if (outlineOptions.points) outlineOptions.points.push({ close: true })
+            pptxSlide.addShape(outlineType, outlineOptions)
+          }
         }
 
         else if (el.type === 'shape') {
@@ -664,6 +734,7 @@ export default () => {
           }
           if (el.text) {
             const textProps = formatHTML(el.text.content)
+            const inset = el.text.inset || [10, 10, 10, 10]
 
             const options: pptxgen.TextPropsOptions = {
               x: el.left / ratioPx2Inch.value,
@@ -674,6 +745,7 @@ export default () => {
               fontFace: '微软雅黑',
               color: '#000000',
               paraSpaceBefore: 5 / ratioPx2Pt.value,
+              margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
               valign: el.text.align,
             }
             if (el.rotate) options.rotate = el.rotate
@@ -726,6 +798,10 @@ export default () => {
             points,
           }
           if (el.shadow) options.shadow = getShadowOption(el.shadow)
+          if (el.link) {
+            const linkOption = getLinkOption(el.link)
+            if (linkOption) options.hyperlink = linkOption
+          }
 
           pptxSlide.addShape('custGeom' as pptxgen.ShapeType, options)
         }
@@ -857,14 +933,15 @@ export default () => {
               const cellOptions: pptxgen.TableCellProps = {
                 colspan: cell.colspan,
                 rowspan: cell.rowspan,
-                bold: cell.style?.bold || false,
-                italic: cell.style?.em || false,
-                underline: { style: cell.style?.underline ? 'sng' : 'none' },
+                bold: false,
+                italic: false,
+                underline: { style: 'none' },
                 align: cell.style?.align || 'left',
-                valign: 'middle',
+                valign: cell.style?.vAlign || 'top',
                 fontFace: cell.style?.fontname || '微软雅黑',
                 fontSize: (cell.style?.fontsize ? parseInt(cell.style?.fontsize) : 14) / ratioPx2Pt.value,
               }
+              let fillColor: FormatColor | null = null
               if (theme && themeColor) {
                 let c: FormatColor
                 if (i % 2 === 0) c = subThemeColors[1]
@@ -875,17 +952,21 @@ export default () => {
                 else if (theme.colHeader && j === 0) c = themeColor
                 else if (theme.colFooter && j === row.length - 1) c = themeColor
 
-                cellOptions.fill = { color: c.color, transparency: (1 - c.alpha) * 100 }
+                fillColor = c
               }
-              if (cell.style?.backcolor) {
-                const c = formatColor(cell.style.backcolor)
-                cellOptions.fill = { color: c.color, transparency: (1 - c.alpha) * 100 }
+              if (cell.style?.backcolor) fillColor = formatColor(cell.style.backcolor)
+              if (fillColor) {
+                const { color, alpha } = fillColor
+                cellOptions.fill = theme && alpha < 1
+                  ? { color: tinycolor.mix('#ffffff', color, alpha * 100).toHexString() }
+                  : { color, transparency: (1 - alpha) * 100 }
               }
               if (cell.style?.color) cellOptions.color = formatColor(cell.style.color).color
 
               if (!hiddenCells.includes(`${i}_${j}`)) {
+                const text = formatHTML(serializeTableText(parseTableText(cell.text)).replace(/<p><\/p>/g, '<p><br></p>'))
                 _row.push({
-                  text: cell.text,
+                  text: text.length ? text : '',
                   options: cellOptions,
                 })
               }
@@ -899,6 +980,10 @@ export default () => {
             w: el.width / ratioPx2Inch.value,
             h: el.height / ratioPx2Inch.value,
             colW: el.colWidths.map(item => el.width * item / ratioPx2Inch.value),
+          }
+          if (el.rowHeights?.length && tableData.length === el.data.length) {
+            const rowHeights = el.rowHeights
+            options.rowH = el.data.map((_, rowIndex) => (rowHeights[rowIndex] || el.cellMinHeight) / ratioPx2Inch.value)
           }
           if (el.theme) options.fill = { color: '#ffffff' }
           if (el.outline.width && el.outline.color) {

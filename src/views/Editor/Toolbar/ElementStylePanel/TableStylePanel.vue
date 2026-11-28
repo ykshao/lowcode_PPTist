@@ -3,7 +3,7 @@
     <SelectGroup class="row">
       <Select
         style="width: 50%;"
-        :value="textAttrs.fontname"
+        :value="tableTextAttrs.fontname"
         search
         searchLabel="搜索字体"
         autofocus
@@ -16,7 +16,7 @@
       </Select>
       <Select
         style="width: 50%;"
-        :value="textAttrs.fontsize"
+        :value="tableTextAttrs.fontsize"
         search
         searchLabel="搜索字号"
         autofocus
@@ -35,22 +35,22 @@
       <Popover trigger="click" style="width: 50%;">
         <template #content>
           <ColorPicker
-            :modelValue="textAttrs.color"
+            :modelValue="tableTextAttrs.color"
             @update:modelValue="value => updateTextAttrs({ color: value })"
           />
         </template>
-        <TextColorButton first v-tooltip="'文字颜色'" :color="textAttrs.color">
+        <TextColorButton first v-tooltip="'文字颜色'" :color="tableTextAttrs.color">
           <i-icon-park-outline:text />
         </TextColorButton>
       </Popover>
       <Popover trigger="click" style="width: 50%;">
         <template #content>
           <ColorPicker
-            :modelValue="textAttrs.backcolor"
+            :modelValue="cellAttrs.backcolor"
             @update:modelValue="value => updateTextAttrs({ backcolor: value })"
           />
         </template>
-        <TextColorButton last v-tooltip="'单元格填充'" :color="textAttrs.backcolor">
+        <TextColorButton last v-tooltip="'单元格填充'" :color="cellAttrs.backcolor">
           <i-icon-park-outline:fill />
         </TextColorButton>
       </Popover>
@@ -59,40 +59,51 @@
     <ButtonGroup class="row">
       <CheckboxButton 
         style="flex: 1;"
-        :checked="textAttrs.bold"
+        :checked="tableTextAttrs.bold"
         v-tooltip="'加粗'"
-        @click="updateTextAttrs({ bold: !textAttrs.bold })"
+        @click="updateTextAttrs({ bold: !tableTextAttrs.bold })"
       ><i-icon-park-outline:text-bold /></CheckboxButton>
       <CheckboxButton 
         style="flex: 1;"
-        :checked="textAttrs.em"
+        :checked="tableTextAttrs.em"
         v-tooltip="'斜体'"
-        @click="updateTextAttrs({ em: !textAttrs.em })"
+        @click="updateTextAttrs({ em: !tableTextAttrs.em })"
       ><i-icon-park-outline:text-italic /></CheckboxButton>
       <CheckboxButton 
         style="flex: 1;"
-        :checked="textAttrs.underline"
+        :checked="tableTextAttrs.underline"
         v-tooltip="'下划线'"
-        @click="updateTextAttrs({ underline: !textAttrs.underline })"
+        @click="updateTextAttrs({ underline: !tableTextAttrs.underline })"
       ><i-icon-park-outline:text-underline /></CheckboxButton>
       <CheckboxButton 
         style="flex: 1;"
-        :checked="textAttrs.strikethrough"
+        :checked="tableTextAttrs.strikethrough"
         v-tooltip="'删除线'"
-        @click="updateTextAttrs({ strikethrough: !textAttrs.strikethrough })"
+        @click="updateTextAttrs({ strikethrough: !tableTextAttrs.strikethrough })"
       ><i-icon-park-outline:strikethrough /></CheckboxButton>
     </ButtonGroup>
 
     <RadioGroup 
       class="row" 
       button-style="solid" 
-      :value="textAttrs.align"
+      :value="cellAttrs.align"
       @update:value="value => updateTextAttrs({ align: value as TextAlign })"
     >
       <RadioButton value="left" v-tooltip="'左对齐'" style="flex: 1;"><i-icon-park-outline:align-text-left /></RadioButton>
       <RadioButton value="center" v-tooltip="'居中'" style="flex: 1;"><i-icon-park-outline:align-text-center /></RadioButton>
       <RadioButton value="right" v-tooltip="'右对齐'" style="flex: 1;"><i-icon-park-outline:align-text-right /></RadioButton>
       <RadioButton value="justify" v-tooltip="'两端对齐'" style="flex: 1;"><i-icon-park-outline:align-text-both /></RadioButton>
+    </RadioGroup>
+
+    <RadioGroup 
+      class="row" 
+      button-style="solid" 
+      :value="cellAttrs.vAlign"
+      @update:value="value => updateTextAttrs({ vAlign: value as TextAlignVertical })"
+    >
+      <RadioButton value="top" v-tooltip="'顶对齐'" style="flex: 1;"><i-icon-park-outline:align-text-top-one /></RadioButton>
+      <RadioButton value="middle" v-tooltip="'垂直居中'" style="flex: 1;"><i-icon-park-outline:align-text-middle-one /></RadioButton>
+      <RadioButton value="bottom" v-tooltip="'底对齐'" style="flex: 1;"><i-icon-park-outline:align-text-bottom-one /></RadioButton>
     </RadioGroup>
 
     <Divider />
@@ -102,20 +113,32 @@
     <Divider />
 
     <div class="row">
-      <div style="width: 40%;">行数：</div>
-      <div class="set-count" style="width: 60%;">
-        <Button class="btn" :disabled="rowCount <= 1" @click="setTableRow(rowCount - 1)"><i-icon-park-outline:minus /></Button>
-        <div class="count-text">{{rowCount}}</div>
-        <Button class="btn" :disabled="rowCount >= 30" @click="setTableRow(rowCount + 1)"><i-icon-park-outline:plus /></Button>
-      </div>
+      <div style="width: 40%;">操作行：</div>
+      <ButtonGroup style="width: 60%;" passive>
+        <Button first style="flex: 1;" @click="emitTableCommand('insert-row', 'after')">添加行</Button>
+        <Popover trigger="click">
+          <template #content>
+            <PopoverMenuItem center @click="emitTableCommand('insert-row', 'before')">上方添加</PopoverMenuItem>
+            <PopoverMenuItem center @click="emitTableCommand('insert-row', 'after')">下方添加</PopoverMenuItem>
+            <PopoverMenuItem center @click="emitTableCommand('delete-row')">删除行</PopoverMenuItem>
+          </template>
+          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+        </Popover>
+      </ButtonGroup>
     </div>
     <div class="row">
-      <div style="width: 40%;">列数：</div>
-      <div class="set-count" style="width: 60%;">
-        <Button class="btn" :disabled="colCount <= 1" @click="setTableCol(colCount - 1)"><i-icon-park-outline:minus /></Button>
-        <div class="count-text">{{colCount}}</div>
-        <Button class="btn" :disabled="colCount >= 30" @click="setTableCol(colCount + 1)"><i-icon-park-outline:plus /></Button>
-      </div>
+      <div style="width: 40%;">操作列：</div>
+      <ButtonGroup style="width: 60%;" passive>
+        <Button first style="flex: 1;" @click="emitTableCommand('insert-col', 'after')">添加列</Button>
+        <Popover trigger="click">
+          <template #content>
+            <PopoverMenuItem center @click="emitTableCommand('insert-col', 'before')">左侧添加</PopoverMenuItem>
+            <PopoverMenuItem center @click="emitTableCommand('insert-col', 'after')">右侧添加</PopoverMenuItem>
+            <PopoverMenuItem center @click="emitTableCommand('delete-col')">删除列</PopoverMenuItem>
+          </template>
+          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+        </Popover>
+      </ButtonGroup>
     </div>
 
     <Divider />
@@ -172,12 +195,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { nanoid } from 'nanoid'
 import { useMainStore, useSlidesStore } from '@/store'
-import type { PPTTableElement, TableCell, TableCellStyle, TableTheme, TextAlign } from '@/types/slides'
+import type { PPTTableElement, TableCell, TableCellStyle, TableTheme, TextAlign, TextAlignVertical } from '@/types/slides'
 import { FONTS } from '@/configs/font'
+import emitter, { EmitterEvents, type TableCommand } from '@/utils/emitter'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 
 import ElementOutline from '../common/ElementOutline.vue'
@@ -195,95 +218,37 @@ import RadioGroup from '@/components/RadioGroup.vue'
 import Select from '@/components/Select.vue'
 import SelectGroup from '@/components/SelectGroup.vue'
 import Popover from '@/components/Popover.vue'
+import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
 
 const slidesStore = useSlidesStore()
-const { handleElement, handleElementId, selectedTableCells: selectedCells } = storeToRefs(useMainStore())
+const { handleElement, handleElementId, tableTextAttrs, selectedTableCells: selectedCells } = storeToRefs(useMainStore())
 const themeColor = computed(() => slidesStore.theme.themeColors[0])
 
 const fontSizeOptions = [
   '12px', '14px', '16px', '18px', '20px', '22px', '24px', '28px', '32px',
 ]
 
-const textAttrs = ref({
-  bold: false,
-  em: false,
-  underline: false,
-  strikethrough: false,
-  color: '#000',
-  backcolor: '',
-  fontsize: '12px',
-  fontname: '',
-  align: 'left',
+const cellAttrs = computed(() => {
+  const [row, col] = (selectedCells.value[0] || '0_0').split('_').map(Number)
+  const style = handleElement.value?.type === 'table' ? handleElement.value.data[row]?.[col]?.style : undefined
+  return {
+    backcolor: style?.backcolor || '',
+    align: style?.align || 'left',
+    vAlign: style?.vAlign || 'top',
+  }
 })
 
 const theme = ref<TableTheme>()
 const hasTheme = ref(false)
-const rowCount = ref(0)
-const colCount = ref(0)
-const minRowCount = ref(0)
-const minColCount = ref(0)
 
 watch(handleElement, () => {
   if (!handleElement.value || handleElement.value.type !== 'table') return
   
   theme.value = handleElement.value.theme
   hasTheme.value = !!theme.value
-
-  rowCount.value = handleElement.value.data.length
-  colCount.value = handleElement.value.data[0].length
-
-  minRowCount.value = handleElement.value.data.length
-  minColCount.value = handleElement.value.data[0].length
 }, { deep: true, immediate: true })
 
 const { addHistorySnapshot } = useHistorySnapshot()
-
-// 更新当前选中单元格的文本样式状态
-const updateTextAttrState = () => {
-  if (!handleElement.value || handleElement.value.type !== 'table') return
-
-  let rowIndex = 0
-  let colIndex = 0
-  if (selectedCells.value.length) {
-    const selectedCell = selectedCells.value[0]
-    rowIndex = +selectedCell.split('_')[0]
-    colIndex = +selectedCell.split('_')[1]
-  }
-  const style = handleElement.value.data[rowIndex][colIndex].style
-
-  if (!style) {
-    textAttrs.value = {
-      bold: false,
-      em: false,
-      underline: false,
-      strikethrough: false,
-      color: '#000',
-      backcolor: '',
-      fontsize: '12px',
-      fontname: '',
-      align: 'left',
-    }
-  }
-  else {
-    textAttrs.value = {
-      bold: !!style.bold,
-      em: !!style.em,
-      underline: !!style.underline,
-      strikethrough: !!style.strikethrough,
-      color: style.color || '#000',
-      backcolor: style.backcolor || '',
-      fontsize: style.fontsize || '12px',
-      fontname: style.fontname || '',
-      align: style.align || 'left',
-    }
-  }
-}
-
-onMounted(() => {
-  if (selectedCells.value.length) updateTextAttrState()
-})
-
-watch(selectedCells, updateTextAttrState)
 
 const updateElement = (props: Partial<PPTTableElement>) => {
   slidesStore.updateElement({ id: handleElementId.value, props })
@@ -292,6 +257,10 @@ const updateElement = (props: Partial<PPTTableElement>) => {
 
 // 设置单元格内容文本样式
 const updateTextAttrs = (textAttrProp: Partial<TableCellStyle>) => {
+  if (!('backcolor' in textAttrProp || 'align' in textAttrProp || 'vAlign' in textAttrProp)) {
+    emitter.emit(EmitterEvents.TABLE_TEXT_COMMAND, { targetId: handleElementId.value, attrs: textAttrProp })
+    return
+  }
   const _handleElement = handleElement.value as PPTTableElement
 
   const data: TableCell[][] = JSON.parse(JSON.stringify(_handleElement.data))
@@ -305,7 +274,6 @@ const updateTextAttrs = (textAttrProp: Partial<TableCellStyle>) => {
     }
   }
   updateElement({ data })
-  updateTextAttrState()
 }
 
 // 更新表格主题：主题色、标题行、汇总行、第一列、最后一列
@@ -335,58 +303,12 @@ const toggleTheme = (checked: boolean) => {
   }
 }
 
-// 设置表格行数
-const setTableRow = (value: number) => {
-  const _handleElement = handleElement.value as PPTTableElement
-  const rowCount = _handleElement.data.length
-
-  if (value > rowCount) {
-    const rowCells: TableCell[] = new Array(colCount.value).fill({ id: nanoid(10), colspan: 1, rowspan: 1, text: '' })
-    const newTableCells: TableCell[][] = new Array(value - rowCount).fill(rowCells)
-  
-    const tableCells: TableCell[][] = JSON.parse(JSON.stringify(_handleElement.data))
-    tableCells.push(...newTableCells)
-  
-    updateElement({ data: tableCells })
-  }
-  else {
-    const tableCells: TableCell[][] = _handleElement.data.slice(0, value)
-    updateElement({ data: tableCells })
-  }
-}
-
-// 设置表格列数
-const setTableCol = (value: number) => {
-  const _handleElement = handleElement.value as PPTTableElement
-  const colCount = _handleElement.data[0].length
-
-  let tableCells = _handleElement.data
-  let colSizeList = _handleElement.colWidths.map(item => item * _handleElement.width)
-
-  if (value > colCount) {
-    tableCells = tableCells.map(item => {
-      const cells: TableCell[] = new Array(value - colCount).fill({ id: nanoid(10), colspan: 1, rowspan: 1, text: '' })
-      item.push(...cells)
-      return item
-    })
-  
-    const newColSizeList: number[] = new Array(value - colCount).fill(100)
-    colSizeList.push(...newColSizeList)
-  }
-  else {
-    tableCells = tableCells.map(item => item.slice(0, value))
-    colSizeList = colSizeList.slice(0, value)
-  }
-
-  const width = colSizeList.reduce((a, b) => a + b)
-  const colWidths = colSizeList.map(item => item / width)
-
-  const props = {
-    width,
-    data: tableCells,
-    colWidths,
-  }
-  updateElement(props)
+const emitTableCommand = (command: TableCommand['command'], position?: TableCommand['position']) => {
+  emitter.emit(EmitterEvents.TABLE_COMMAND, {
+    targetId: handleElementId.value,
+    command,
+    position,
+  })
 }
 </script>
 
@@ -403,19 +325,8 @@ const setTableCol = (value: number) => {
 .switch-wrapper {
   text-align: right;
 }
-.set-count {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-
-  .btn {
-    padding: 0 8px;
-  }
-
-  .count-text {
-    flex: 1;
-    text-align: center;
-    margin: 0 8px;
-  }
+.popover-btn {
+  width: 32px;
+  padding: 0 3px;
 }
 </style>

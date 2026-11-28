@@ -10,6 +10,7 @@
   >
     <ElementCreateSelection
       v-if="creatingElement"
+      :viewport="viewportRef"
       @created="data => insertElementFromCreateSelection(data)"
     />
     <ShapeCreateCanvas
@@ -26,6 +27,11 @@
       }"
     >
       <div class="operates">
+        <LineConnectionPoint
+          v-if="lineConnectionPoint"
+          :x="lineConnectionPoint.x * canvasScale"
+          :y="lineConnectionPoint.y * canvasScale"
+        />
         <AlignmentLine 
           v-for="(line, index) in alignmentLines" 
           :key="index" 
@@ -38,6 +44,7 @@
           v-if="activeElementIdList.length > 1"
           :elementList="elementList"
           :scaleMultiElement="scaleMultiElement"
+          :rotateGroupElement="rotateGroupElement"
         />
         <Operate
           v-for="element in elementList" 
@@ -49,10 +56,15 @@
           :isMultiSelect="activeElementIdList.length > 1"
           :rotateElement="rotateElement"
           :scaleElement="scaleElement"
-          :openLinkDialog="openLinkDialog"
           :dragLineElement="dragLineElement"
           :moveShapeKeypoint="moveShapeKeypoint"
           v-show="!hiddenElementIdList.includes(element.id)"
+        />
+        <ElementFloatLayer
+          :elementList="elementList"
+          :canvasRef="canvasRef"
+          :viewportStyles="viewportStyles"
+          :openLinkDialog="openLinkDialog"
         />
         <ViewportBackground />
       </div>
@@ -97,12 +109,12 @@
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, onUnmounted, provide, ref, watch, watchEffect, useTemplateRef } from 'vue'
+import { nextTick, onMounted, onUnmounted, provide, ref, watch, useTemplateRef } from 'vue'
 import { throttle } from 'lodash'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore, useKeyboardStore } from '@/store'
 import type { ContextmenuItem } from '@/components/Contextmenu/types'
-import type { PPTElement, PPTShapeElement } from '@/types/slides'
+import type { PPTShapeElement } from '@/types/slides'
 import type { AlignmentLineProps, CreateCustomShapeData } from '@/types/edit'
 import { injectKeySlideScale } from '@/types/injectKey'
 import { removeAllRanges } from '@/utils/selection'
@@ -112,6 +124,7 @@ import useViewportSize from './hooks/useViewportSize'
 import useMouseSelection from './hooks/useMouseSelection'
 import useDrop from './hooks/useDrop'
 import useRotateElement from './hooks/useRotateElement'
+import useRotateGroupElement from './hooks/useRotateGroupElement'
 import useScaleElement from './hooks/useScaleElement'
 import useSelectAndMoveElement from './hooks/useSelectElement'
 import useDragElement from './hooks/useDragElement'
@@ -126,11 +139,14 @@ import useScaleCanvas from '@/hooks/useScaleCanvas'
 import useScreening from '@/hooks/useScreening'
 import useSlideHandler from '@/hooks/useSlideHandler'
 import useCreateElement from '@/hooks/useCreateElement'
+import useCanvasElementList from '@/hooks/useCanvasElementList'
 
 import EditableElement from './EditableElement.vue'
 import MouseSelection from './MouseSelection.vue'
 import ViewportBackground from './ViewportBackground.vue'
+import ElementFloatLayer from './ElementFloatLayer/index.vue'
 import AlignmentLine from './AlignmentLine.vue'
+import LineConnectionPoint from './LineConnectionPoint.vue'
 import Ruler from './Ruler.vue'
 import ElementCreateSelection from './ElementCreateSelection.vue'
 import ShapeCreateCanvas from './ShapeCreateCanvas.vue'
@@ -138,6 +154,7 @@ import MultiSelectOperate from './Operate/MultiSelectOperate.vue'
 import Operate from './Operate/index.vue'
 import LinkDialog from './LinkDialog.vue'
 import Modal from '@/components/Modal.vue'
+import message from '@/utils/message'
 
 const mainStore = useMainStore()
 const {
@@ -148,6 +165,7 @@ const {
   editorAreaFocus,
   gridLineSize,
   showRuler,
+  showBubbleMenu,
   creatingElement,
   creatingCustomShape,
   canvasScale,
@@ -166,11 +184,7 @@ watch(handleElementId, () => {
   mainStore.setActiveGroupElementId('')
 })
 
-const elementList = ref<PPTElement[]>([])
-const setLocalElementList = () => {
-  elementList.value = currentSlide.value ? JSON.parse(JSON.stringify(currentSlide.value.elements)) : []
-}
-watchEffect(setLocalElementList)
+const { elementList } = useCanvasElementList(currentSlide)
 
 const canvasRef = useTemplateRef<HTMLElement>('canvasRef')
 const { dragViewport, viewportStyles } = useViewportSize(canvasRef)
@@ -180,10 +194,11 @@ useDrop(canvasRef)
 const { mouseSelection, mouseSelectionVisible, mouseSelectionQuadrant, updateMouseSelection } = useMouseSelection(elementList, viewportRef)
 
 const { dragElement } = useDragElement(elementList, alignmentLines, canvasScale)
-const { dragLineElement } = useDragLineElement(elementList)
+const { dragLineElement, lineConnectionPoint } = useDragLineElement(elementList)
 const { selectElement } = useSelectAndMoveElement(elementList, dragElement)
 const { scaleElement, scaleMultiElement } = useScaleElement(elementList, alignmentLines, canvasScale)
 const { rotateElement } = useRotateElement(elementList, viewportRef, canvasScale)
+const { rotateGroupElement } = useRotateGroupElement(elementList, viewportRef, canvasScale)
 const { moveShapeKeypoint } = useMoveShapeKeypoint(elementList, canvasScale)
 
 const { selectAllElements } = useSelectElement()
@@ -265,6 +280,12 @@ const toggleRuler = () => {
   mainStore.setRulerState(!showRuler.value)
 }
 
+// 开关浮动菜单
+const toggleBubbleMenu = () => {
+  mainStore.setBubbleMenuState(!showBubbleMenu.value)
+  message.success(`元素气泡菜单已${showBubbleMenu.value ? '启用' : '禁用'}`)
+}
+
 // 在鼠标绘制的范围插入元素
 const { insertElementFromCreateSelection, formatCreateSelection } = useInsertFromCreateSelection(viewportRef)
 
@@ -333,6 +354,11 @@ const contextmenus = (): ContextmenuItem[] => {
     {
       text: '重置当前页',
       handler: deleteAllElements,
+    },
+    {
+      text: '气泡菜单',
+      subText: showBubbleMenu.value ? '√' : '',
+      handler: toggleBubbleMenu,
     },
     { divider: true },
     {

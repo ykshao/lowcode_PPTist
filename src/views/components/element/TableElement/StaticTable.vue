@@ -17,22 +17,19 @@
         <col span="1" v-for="(width, index) in colSizeList" :key="index" :width="width">
       </colgroup>
       <tbody>
-        <tr v-for="(rowCells, rowIndex) in data" :key="rowIndex" :style="{ height: cellMinHeight + 'px' }">
+        <tr v-for="(rowCells, rowIndex) in data" :key="rowIndex" :style="{ height: getRowHeight(rowIndex) + 'px' }">
           <td 
             class="cell"
-            :style="{
-              borderStyle: outline.style,
-              borderColor: outline.color,
-              borderWidth: outline.width + 'px',
-              ...getTextStyle(cell.style),
-            }"
+            :style="getCellStyle(outline, cell.style)"
             v-for="(cell, colIndex) in rowCells"
             :key="cell.id"
             :rowspan="cell.rowspan"
             :colspan="cell.colspan"
             v-show="!hideCells.includes(`${rowIndex}_${colIndex}`)"
           >
-            <div class="cell-text" :style="{ minHeight: (cellMinHeight - 4) + 'px' }" v-html="formatText(cell.text)" />
+            <div class="cell-text" :style="getTextStyle(getRowHeight(rowIndex), cell.style)">
+              <div class="cell-text-content" v-html="cell.text" />
+            </div>
           </td>
         </tr>
       </tbody>
@@ -43,7 +40,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue'
 import type { PPTElementOutline, TableCell, TableTheme } from '@/types/slides'
-import { getTextStyle, formatText } from './utils'
+import { getCellStyle, getTextStyle, getTableRowHeight } from './utils'
 import useHideCells from './useHideCells'
 import useSubThemeColor from './useSubThemeColor'
 
@@ -51,6 +48,7 @@ const props = withDefaults(defineProps<{
   data: TableCell[][]
   width: number
   cellMinHeight: number
+  rowHeights?: number[]
   colWidths: number[]
   outline: PPTElementOutline
   theme?: TableTheme
@@ -61,6 +59,7 @@ const props = withDefaults(defineProps<{
 
 const colSizeList = ref<number[]>([])
 const totalWidth = computed(() => colSizeList.value.reduce((a, b) => a + b))
+const getRowHeight = (rowIndex: number) => getTableRowHeight(props.rowHeights, rowIndex, props.cellMinHeight)
 
 watch([
   () => props.colWidths,
@@ -136,8 +135,24 @@ table {
   }
 
   .cell-text {
+    white-space: pre-wrap;
     padding: 5px;
     line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+
+    :deep(p) {
+      margin: 0;
+    }
+    // 段末补占位，使末尾硬换行与编辑态的 trailingBreak 保持一致。
+    :deep(p)::after {
+      content: '\200b';
+    }
+  }
+
+  .cell-text-content {
+    min-width: 0;
   }
 }
 </style>
